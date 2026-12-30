@@ -46,10 +46,10 @@ public final class SpawnHandler {
             return;
         }
         var data = player.getPersistentData();
-        if (data.getBoolean(SPAWNED_FLAG)) {
+        if (data.getBooleanOr(SPAWNED_FLAG, false)) {
             return;
         }
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.level().getServer();
         if (server == null) {
             return;
         }
@@ -104,7 +104,7 @@ public final class SpawnHandler {
         var feet = level.getBlockState(pos);
         var head = level.getBlockState(pos.above());
         var ground = level.getBlockState(pos.below());
-        return ground.isSolidRender(level, pos.below())
+        return ground.isSolidRender()
                 && feet.getCollisionShape(level, pos).isEmpty()
                 && head.getCollisionShape(level, pos).isEmpty();
     }

@@ -23,24 +23,6 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Merge reversed lang files
-        run: |
-          python3 - <<'PY'
-          import json, os
-          for locale in ('en_us', 'zh_cn'):
-              src = f'lang_patch/{locale}.json'
-              dst = f'src/main/resources/assets/wfutobang/lang/{locale}.json'
-              base = {}
-              if os.path.exists(dst):
-                  with open(dst, encoding='utf-8') as f:
-                      base = json.load(f)
-              with open(src, encoding='utf-8') as f:
-                  base.update(json.load(f))
-              os.makedirs(os.path.dirname(dst), exist_ok=True)
-              with open(dst, 'w', encoding='utf-8') as f:
-                  json.dump(base, f, ensure_ascii=False, indent=2)
-          PY
-
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v3
 

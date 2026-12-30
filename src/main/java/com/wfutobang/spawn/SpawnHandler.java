@@ -14,6 +14,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
@@ -39,6 +40,8 @@ public final class SpawnHandler {
 
     /** 出生点搜索范围：以 (0,0) 为中心螺旋搜索的最大区块半径。 */
     private static final int MAX_RADIUS_CHUNKS = 8;
+    private static final String PENDING_FLAG = "wfutobang_spawn_pending";
+    private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
 
     @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -53,18 +56,38 @@ public final class SpawnHandler {
         if (server == null) {
             return;
         }
-        ServerLevel destination = server.getLevel(NEGATIVE_LEVEL);
-        if (destination == null) {
-            return; // 维度不存在（没装主模组数据包），安静放弃，走原版出生
+        if (server.getLevel(NEGATIVE_LEVEL) == null) {
+            return;
         }
-        BlockPos spawn = findSpawnPos(destination);
-        data.putBoolean(SPAWNED_FLAG, true);
-        if (spawn == null) {
-            return; // 找不到安全落脚点就不动，避免卡虚空
+        data.putBoolean(PENDING_FLAG, true);
+    }
+
+    /** 延迟一 tick 再传送：登录事件时玩家未完全就位，直接传会掉虚空。 */
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        MinecraftServer server = event.getServer();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            var data = player.getPersistentData();
+            if (!data.getBooleanOr(PENDING_FLAG, false)) {
+                continue;
+            }
+            data.putBoolean(PENDING_FLAG, false);
+            ServerLevel destination = server.getLevel(NEGATIVE_LEVEL);
+            if (destination == null) {
+                continue;
+            }
+            BlockPos spawn = findSpawnPos(destination);
+            if (spawn == null) {
+                LOGGER.warn("[wfutobang-spawn] 未找到安全落点，本次不传送，下次登录重试");
+                return;
+            }
+            LOGGER.info("[wfutobang-spawn] 负世界Y范围 {}~{}, 落点 {}",
+                    destination.getMinY(), destination.getMaxY(), spawn);
+            data.putBoolean(SPAWNED_FLAG, true);
+            player.teleportTo(destination,
+                    spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
+                    Set.of(), player.getYRot(), player.getXRot(), true);
         }
-        player.teleportTo(destination,
-                spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
-                Set.of(), player.getYRot(), player.getXRot(), true);
     }
 
     /**

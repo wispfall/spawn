@@ -1,0 +1,23 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.gradle.userdev' version '7.0.171'
+}
+
+version = '1.0.0'
+group = 'com.wfutobang.spawn'
+
+base { archivesName = 'wfutobang-spawn' }
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neoforge_version}"
+}
+
+// 主模组 jar 放 libs/ 目录下即可引用它的 API（本附属其实不依赖主模组代码，仅运行时共存）
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.neoforged.net/releases' }
+}

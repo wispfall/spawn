@@ -1,0 +1,31 @@
+modLoader = "javafml"
+loaderVersion = "[21,)"
+license = "MIT"
+
+[[mods]]
+modId = "wfutobang_spawn"
+version = "1.0.0"
+displayName = "Wfutobang Spawn in Negative"
+description = "玩家出生在负世界 wfutobang:evitagen。Wfutobang 的附属模组。"
+
+[[dependencies.wfutobang_spawn]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.wfutobang_spawn]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.9,1.22)"
+ordering = "NONE"
+side = "BOTH"
+
+# 主模组是可选依赖：只影响功能是否生效，不装主模组时本模组静默待机
+[[dependencies.wfutobang_spawn]]
+modId = "wfutobang"
+type = "optional"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"

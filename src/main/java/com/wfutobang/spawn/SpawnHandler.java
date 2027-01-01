@@ -21,28 +21,28 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
  * 出生在负世界（wfutobang:evitagen）。
- * <p>
- * 本类不引用主模组任何类，只按维度 ID 判断，因此主模组不在时本附属模组也不崩。
- * <ul>
- *   <li>第一次进入存档（新建世界的"出生"）→ 传到负世界地表并打标记；</li>
- *   <li>之后登录不拉人（玩家可自由往返主世界/负世界）；</li>
- *   <li>死亡重生走原版逻辑（床/重生点），不受影响。</li>
- * </ul>
+ * 出生：以负世界 (0,0) 为中心、半径 2 区块螺旋搜索地表落点；
+ *       找不到则取 (0,100,0) 向下扫描落点；仍找不到就在 (0,100,0) 原地放置。
+ * 重生：回当初记录的出生点（无记录时走同样的搜索逻辑）。
  */
 @EventBusSubscriber(modid = NegativeSpawnAddon.MODID)
 public final class SpawnHandler {
 
-    /** 目标维度：主模组数据包生成的倒转世界。 */
     private static final ResourceKey<Level> NEGATIVE_LEVEL = ResourceKey.create(
             Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath("wfutobang", "evitagen"));
 
-    /** 持久数据标记键：是否已经完成过负世界出生传送。 */
     private static final String SPAWNED_FLAG = "wfutobang_spawn_spawned_in_negative";
+    private static final String PENDING_FLAG = "wfutobang_spawn_pending";
+    private static final String SPAWN_X = "wfutobang_spawn_x";
+    private static final String SPAWN_Y = "wfutobang_spawn_y";
+    private static final String SPAWN_Z = "wfutobang_spawn_z";
 
     /** 出生点搜索范围：以 (0,0) 为中心螺旋搜索的最大区块半径。 */
     private static final int MAX_RADIUS_CHUNKS = 2;
-    private static final String PENDING_FLAG = "wfutobang_spawn_pending";
+    /** 搜索失败后的默认出生坐标。 */
+    private static final BlockPos FALLBACK_POS = new BlockPos(0, 100, 0);
+
     private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
 
     @SubscribeEvent
@@ -55,16 +55,12 @@ public final class SpawnHandler {
             return;
         }
         MinecraftServer server = player.level().getServer();
-        if (server == null) {
-            return;
-        }
-        if (server.getLevel(NEGATIVE_LEVEL) == null) {
+        if (server == null || server.getLevel(NEGATIVE_LEVEL) == null) {
             return;
         }
         data.putBoolean(PENDING_FLAG, true);
     }
 
-    /** 延迟一 tick 再传送：登录事件时玩家未完全就位，直接传会掉虚空。 */
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
@@ -79,62 +75,16 @@ public final class SpawnHandler {
                 continue;
             }
             BlockPos spawn = findSpawnPos(destination);
-            if (spawn == null) {
-                LOGGER.warn("[wfutobang-spawn] 未找到安全落点，本次不传送，下次登录重试");
-                return;
-            }
-            LOGGER.info("[wfutobang-spawn] 负世界Y范围 {}~{}, 落点 {}",
-                    destination.getMinY(), destination.getMaxY(), spawn);
+            saveSpawnPos(data, spawn);
             data.putBoolean(SPAWNED_FLAG, true);
+            LOGGER.info("[wfutobang-spawn] 负世界Y范围 {}~{}, 出生落点 {}",
+                    destination.getMinY(), destination.getMaxY(), spawn);
             player.teleportTo(destination,
                     spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
                     Set.of(), player.getYRot(), player.getXRot(), true);
         }
     }
 
-    /**
-     * 从 (0,0) 开始螺旋搜索地表落脚点。
-     * 1.21.9 起 {@code Level.getHeight} 对未加载区块不去生成、直接返回 min_y，
-     * 所以必须先 {@code getChunk} 同步触发区块生成，再查区块高度图。
-     */
-    private static BlockPos findSpawnPos(ServerLevel level) {
-        Heightmap.Types type = Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
-        int minY = level.getMinY();
-        for (int radius = 0; radius <= MAX_RADIUS_CHUNKS; radius++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
-                        continue; // 只扫当前环
-                    }
-                    int x = dx * 16 + 8;
-                    int z = dz * 16 + 8;
-                    ChunkPos cp = new ChunkPos(x, z);
-                    LevelChunk chunk = level.getChunk(cp.x, cp.z);
-                    int surface = chunk.getHeight(type, x & 15, z & 15) + 1;
-                    if (surface <= minY + 1) {
-                        continue; // 高度图没生成好（全是 min_y），换下一个点
-                    }
-                    BlockPos pos = new BlockPos(x, surface, z);
-                    if (isSafeStand(level, pos)) {
-                        return pos;
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /** 落脚点要求：脚下实心、身体两格无碰撞（不会卡进方块）。 */
-    private static boolean isSafeStand(ServerLevel level, BlockPos pos) {
-        var feet = level.getBlockState(pos);
-        var head = level.getBlockState(pos.above());
-        var ground = level.getBlockState(pos.below());
-        return ground.isSolidRender()
-                && feet.getCollisionShape(level, pos).isEmpty()
-                && head.getCollisionShape(level, pos).isEmpty();
-    }
-
-        /** 死亡重生：一律回负世界地表（本 mod 设定：负世界玩家不使用床重生）。 */
     @SubscribeEvent
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.level().isClientSide()) {
@@ -152,15 +102,145 @@ public final class SpawnHandler {
         if (!data.getBooleanOr(SPAWNED_FLAG, false)) {
             return;
         }
-        BlockPos spawn = findSpawnPos(destination);
-        if (spawn == null) {
-            LOGGER.warn("[wfutobang-spawn] 重生未找到安全落点，交给原版逻辑");
-            return;
-        }
-        data.putBoolean(SPAWNED_FLAG, true);
+        BlockPos spawn = loadSpawnPos(data, destination);
         player.teleportTo(destination,
                 spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
                 Set.of(), player.getYRot(), player.getXRot(), true);
-        LOGGER.info("[wfutobang-spawn] 玩家 {} 重生回负世界 {}", player.getName().getString(), spawn);
+        LOGGER.info("[wfutobang-spawn] 玩家 {} 重生回负世界 {}",
+                player.getName().getString(), spawn);
+    }
+
+    /** 螺旋搜索出生落点；失败则 (0,100,0) 向下扫；仍失败原地放置。 */
+    private static BlockPos findSpawnPos(ServerLevel level) {
+        BlockPos pos = spiralSearch(level);
+        if (pos == null) {
+            pos = scanDown(level, FALLBACK_POS);
+        }
+        return pos;
+    }
+
+    private static BlockPos spiralSearch(ServerLevel level) {
+        Heightmap.Types type = Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        int minY = level.getMinY();
+        for (int radius = 0; radius <= MAX_RADIUS_CHUNKS; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                        continue;
+                    }
+                    int x = dx * 16 + 8;
+                    int z = dz * 16 + 8;
+                    ChunkPos cp = new ChunkPos(x, z);
+                    LevelChunk chunk = level.getChunk(cp.x, cp.z);
+                    int surface = chunk.getHeight(type, x & 15, z & 15) + 1;
+                    if (surface <= minY + 1) {
+                        continue;
+                    }
+                    BlockPos pos = new BlockPos(x, surface, z);
+                    if (isSafeStand(level, pos)) {
+                        return pos;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 从 startY 向下逐格扫描，找到脚下实心且身体空的落点；失败则原地返回 startY。 */
+    private static BlockPos scanDown(ServerLevel level, BlockPos start) {
+        for (int y = start.getY(); y > level.getMinY(); y--) {
+            BlockPos pos = new BlockPos(start.getX(), y, start.getZ());
+            if (isSafeStand(level, pos)) {
+                return pos;
+            }
+        }
+        LOGGER.warn("[wfutobang-spawn] (0,100,0) 向下扫描无落点，原地放置");
+        return start;
+    }
+
+    private static void saveSpawnPos(var data, BlockPos pos) {
+        data.putDouble(SPAWN_X, pos.getX() + 0.5D);
+        data.putDouble(SPAWN_Y, pos.getY());
+        data.putDouble(SPAWN_Z, pos.getZ() + 0.5D);
+    }
+
+    private static BlockPos loadSpawnPos(var data, ServerLevel level) {
+        if (data.contains(SPAWN_X)) {
+            return new BlockPos((int) data.getDoubleOr(SPAWN_X, 0.5D),
+                    (int) data.getDoubleOr(SPAWN_Y, 100),
+                    (int) data.getDoubleOr(SPAWN_Z, 0.5D));
+        }
+        BlockPos pos = spiralSearch(level);
+        if pos == null:
+            pos = scanDown(level, FALLBACK_POS);
+        }
+        return pos;
+    }
+
+    private static BlockPos spiralSearch(ServerLevel level) {
+        Heightmap.Types type = Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        int minY = level.getMinY();
+        for (int radius = 0; radius <= MAX_RADIUS_CHUNKS; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                        continue;
+                    }
+                    int x = dx * 16 + 8;
+                    int z = dz * 16 + 8;
+                    ChunkPos cp = new ChunkPos(x, z);
+                    LevelChunk chunk = level.getChunk(cp.x, cp.z);
+                    int surface = chunk.getHeight(type, x & 15, z & 15) + 1;
+                    if (surface <= minY + 1) {
+                        continue;
+                    }
+                    BlockPos pos = new BlockPos(x, surface, z);
+                    if (isSafeStand(level, pos)) {
+                        return pos;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 从 startY 向下逐格扫描，找到脚下实心且身体空的落点；失败则原地返回 startY。 */
+    private static BlockPos scanDown(ServerLevel level, BlockPos start) {
+        for (int y = start.getY(); y > level.getMinY(); y--) {
+            BlockPos pos = new BlockPos(start.getX(), y, start.getZ());
+            if (isSafeStand(level, pos)) {
+                return pos;
+            }
+        }
+        LOGGER.warn("[wfutobang-spawn] (0,100,0) 向下扫描无落点，原地放置");
+        return start;
+    }
+
+    private static void saveSpawnPos(var data, BlockPos pos) {
+        data.putDouble(SPAWN_X, pos.getX() + 0.5D);
+        data.putDouble(SPAWN_Y, pos.getY());
+        data.putDouble(SPAWN_Z, pos.getZ() + 0.5D);
+    }
+
+    private static BlockPos loadSpawnPos(var data, ServerLevel level) {
+        if (data.contains(SPAWN_X)) {
+            return new BlockPos((int) data.getDoubleOr(SPAWN_X, 0.5D),
+                    (int) data.getDoubleOr(SPAWN_Y, 100),
+                    (int) data.getDoubleOr(SPAWN_Z, 0.5D));
+        }
+        BlockPos pos = spiralSearch(level);
+        if (pos == null) {
+            pos = scanDown(level, FALLBACK_POS);
+        }
+        return pos;
+    }
+
+    private static boolean isSafeStand(ServerLevel level, BlockPos pos) {
+        var feet = level.getBlockState(pos);
+        var head = level.getBlockState(pos.above());
+        var ground = level.getBlockState(pos.below());
+        return ground.isSolidRender()
+                && feet.getCollisionShape(level, pos).isEmpty()
+                && head.getCollisionShape(level, pos).isEmpty();
     }
 }

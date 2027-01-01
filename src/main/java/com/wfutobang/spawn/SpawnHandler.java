@@ -75,7 +75,7 @@ public final class SpawnHandler {
                 continue;
             }
             BlockPos spawn = findSpawnPos(destination);
-            saveSpawnPos(data, spawn);
+            saveSpawnPos(player, spawn);
             data.putBoolean(SPAWNED_FLAG, true);
             LOGGER.info("[wfutobang-spawn] 负世界Y范围 {}~{}, 出生落点 {}",
                     destination.getMinY(), destination.getMaxY(), spawn);
@@ -102,7 +102,7 @@ public final class SpawnHandler {
         if (!data.getBooleanOr(SPAWNED_FLAG, false)) {
             return;
         }
-        BlockPos spawn = loadSpawnPos(data, destination);
+        BlockPos spawn = loadSpawnPos(player, destination);
         player.teleportTo(destination,
                 spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
                 Set.of(), player.getYRot(), player.getXRot(), true);
@@ -158,71 +158,15 @@ public final class SpawnHandler {
         return start;
     }
 
-    private static void saveSpawnPos(var data, BlockPos pos) {
+    private static void saveSpawnPos(ServerPlayer player, BlockPos pos) {
+        var data = player.getPersistentData();
         data.putDouble(SPAWN_X, pos.getX() + 0.5D);
         data.putDouble(SPAWN_Y, pos.getY());
         data.putDouble(SPAWN_Z, pos.getZ() + 0.5D);
     }
 
-    private static BlockPos loadSpawnPos(var data, ServerLevel level) {
-        if (data.contains(SPAWN_X)) {
-            return new BlockPos((int) data.getDoubleOr(SPAWN_X, 0.5D),
-                    (int) data.getDoubleOr(SPAWN_Y, 100),
-                    (int) data.getDoubleOr(SPAWN_Z, 0.5D));
-        }
-        BlockPos pos = spiralSearch(level);
-        if pos == null:
-            pos = scanDown(level, FALLBACK_POS);
-        }
-        return pos;
-    }
-
-    private static BlockPos spiralSearch(ServerLevel level) {
-        Heightmap.Types type = Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
-        int minY = level.getMinY();
-        for (int radius = 0; radius <= MAX_RADIUS_CHUNKS; radius++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
-                        continue;
-                    }
-                    int x = dx * 16 + 8;
-                    int z = dz * 16 + 8;
-                    ChunkPos cp = new ChunkPos(x, z);
-                    LevelChunk chunk = level.getChunk(cp.x, cp.z);
-                    int surface = chunk.getHeight(type, x & 15, z & 15) + 1;
-                    if (surface <= minY + 1) {
-                        continue;
-                    }
-                    BlockPos pos = new BlockPos(x, surface, z);
-                    if (isSafeStand(level, pos)) {
-                        return pos;
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /** 从 startY 向下逐格扫描，找到脚下实心且身体空的落点；失败则原地返回 startY。 */
-    private static BlockPos scanDown(ServerLevel level, BlockPos start) {
-        for (int y = start.getY(); y > level.getMinY(); y--) {
-            BlockPos pos = new BlockPos(start.getX(), y, start.getZ());
-            if (isSafeStand(level, pos)) {
-                return pos;
-            }
-        }
-        LOGGER.warn("[wfutobang-spawn] (0,100,0) 向下扫描无落点，原地放置");
-        return start;
-    }
-
-    private static void saveSpawnPos(var data, BlockPos pos) {
-        data.putDouble(SPAWN_X, pos.getX() + 0.5D);
-        data.putDouble(SPAWN_Y, pos.getY());
-        data.putDouble(SPAWN_Z, pos.getZ() + 0.5D);
-    }
-
-    private static BlockPos loadSpawnPos(var data, ServerLevel level) {
+    private static BlockPos loadSpawnPos(ServerPlayer player, ServerLevel level) {
+        var data = player.getPersistentData();
         if (data.contains(SPAWN_X)) {
             return new BlockPos((int) data.getDoubleOr(SPAWN_X, 0.5D),
                     (int) data.getDoubleOr(SPAWN_Y, 100),
@@ -233,14 +177,5 @@ public final class SpawnHandler {
             pos = scanDown(level, FALLBACK_POS);
         }
         return pos;
-    }
-
-    private static boolean isSafeStand(ServerLevel level, BlockPos pos) {
-        var feet = level.getBlockState(pos);
-        var head = level.getBlockState(pos.above());
-        var ground = level.getBlockState(pos.below());
-        return ground.isSolidRender()
-                && feet.getCollisionShape(level, pos).isEmpty()
-                && head.getCollisionShape(level, pos).isEmpty();
     }
 }

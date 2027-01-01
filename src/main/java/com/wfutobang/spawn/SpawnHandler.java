@@ -178,4 +178,13 @@ public final class SpawnHandler {
         }
         return pos;
     }
+
+    private static boolean isSafeStand(ServerLevel level, BlockPos pos) {
+        var feet = level.getBlockState(pos);
+        var head = level.getBlockState(pos.above());
+        var ground = level.getBlockState(pos.below());
+        return ground.isSolidRender()
+                && feet.getCollisionShape(level, pos).isEmpty()
+                && head.getCollisionShape(level, pos).isEmpty();
+    }
 }

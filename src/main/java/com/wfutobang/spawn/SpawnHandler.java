@@ -83,6 +83,7 @@ public final class SpawnHandler {
             player.teleportTo(destination,
                     spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
                     Set.of(), player.getYRot(), player.getXRot(), true);
+            continue;
         }
         if (data.getBooleanOr(RESPAWN_PENDING, false)) {
             data.putBoolean(RESPAWN_PENDING, false);
@@ -96,6 +97,7 @@ public final class SpawnHandler {
                         player.getName().getString(), spawn);
             }
         }
+    }
     }
 
     @SubscribeEvent
@@ -116,12 +118,6 @@ public final class SpawnHandler {
             return;
         }
         data.putBoolean(RESPAWN_PENDING, true);
-        return;
-        player.teleportTo(destination,
-                spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
-                Set.of(), player.getYRot(), player.getXRot(), true);
-        LOGGER.info("[wfutobang-spawn] 玩家 {} 重生回负世界 {}",
-                player.getName().getString(), spawn);
     }
 
     /** 螺旋搜索出生落点；失败则 (0,100,0) 向下扫；仍失败原地放置。 */

@@ -153,10 +153,6 @@ public final class SpawnHandler {
         if (!data.getBooleanOr(SPAWNED_FLAG, false)) {
             return;
         }
-        // 有有效重生点（床/锚）时不干预，交给原版
-        if (player.getRespawnPosition() != null && !player.getRespawnPosition().equals(destination.dimension())
-                || player.isRespawnForced()) {
-            return;
         }
         BlockPos spawn = findSpawnPos(destination);
         if (spawn == null) {

@@ -67,37 +67,32 @@ public final class SpawnHandler {
         MinecraftServer server = event.getServer();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             var data = player.getPersistentData();
-            if (!data.getBooleanOr(PENDING_FLAG, false)) {
-                continue;
-            }
-            data.putBoolean(PENDING_FLAG, false);
             ServerLevel destination = server.getLevel(NEGATIVE_LEVEL);
             if (destination == null) {
                 continue;
             }
-            BlockPos spawn = findSpawnPos(destination);
-            saveSpawnPos(player, spawn);
-            data.putBoolean(SPAWNED_FLAG, true);
-            LOGGER.info("[wfutobang-spawn] 负世界Y范围 {}~{}, 出生落点 {}",
-                    destination.getMinY(), destination.getMaxY(), spawn);
-            player.teleportTo(destination,
-                    spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
-                    Set.of(), player.getYRot(), player.getXRot(), true);
-            continue;
-        }
-        if (data.getBooleanOr(RESPAWN_PENDING, false)) {
-            data.putBoolean(RESPAWN_PENDING, false);
-            ServerLevel dest = server.getLevel(NEGATIVE_LEVEL);
-            if (dest != null) {
-                BlockPos spawn = loadSpawnPos(player, dest);
-                player.teleportTo(dest,
+            if (data.getBooleanOr(PENDING_FLAG, false)) {
+                data.putBoolean(PENDING_FLAG, false);
+                BlockPos spawn = findSpawnPos(destination);
+                saveSpawnPos(player, spawn);
+                data.putBoolean(SPAWNED_FLAG, true);
+                LOGGER.info("[wfutobang-spawn] 负世界Y范围 {}~{}, 出生落点 {}",
+                        destination.getMinY(), destination.getMaxY(), spawn);
+                player.teleportTo(destination,
+                        spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
+                        Set.of(), player.getYRot(), player.getXRot(), true);
+                continue;
+            }
+            if (data.getBooleanOr(RESPAWN_PENDING, false)) {
+                data.putBoolean(RESPAWN_PENDING, false);
+                BlockPos spawn = loadSpawnPos(player, destination);
+                player.teleportTo(destination,
                         spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
                         Set.of(), player.getYRot(), player.getXRot(), true);
                 LOGGER.info("[wfutobang-spawn] 玩家 {} 重生回负世界 {}",
                         player.getName().getString(), spawn);
             }
         }
-    }
     }
 
     @SubscribeEvent
@@ -106,18 +101,13 @@ public final class SpawnHandler {
             return;
         }
         MinecraftServer server = player.level().getServer();
-        if (server == null) {
-            return;
-        }
-        ServerLevel destination = server.getLevel(NEGATIVE_LEVEL);
-        if (destination == null) {
+        if (server == null || server.getLevel(NEGATIVE_LEVEL) == null) {
             return;
         }
         var data = player.getPersistentData();
-        if (!data.getBooleanOr(SPAWNED_FLAG, false)) {
-            return;
+        if (data.getBooleanOr(SPAWNED_FLAG, false)) {
+            data.putBoolean(RESPAWN_PENDING, true);
         }
-        data.putBoolean(RESPAWN_PENDING, true);
     }
 
     /** 螺旋搜索出生落点；失败则 (0,100,0) 向下扫；仍失败原地放置。 */

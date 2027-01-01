@@ -134,7 +134,7 @@ public final class SpawnHandler {
                 && head.getCollisionShape(level, pos).isEmpty();
     }
 
-    /** 死亡重生：有床/重生锚就走原版；没有重生点时回负世界地表，避免被原版逻辑丢回主世界出生点。 */
+        /** 死亡重生：一律回负世界地表（本 mod 设定：负世界玩家不使用床重生）。 */
     @SubscribeEvent
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.level().isClientSide()) {
@@ -149,10 +149,8 @@ public final class SpawnHandler {
             return;
         }
         var data = player.getPersistentData();
-        // 只对曾以负世界为初始出生点的玩家生效
         if (!data.getBooleanOr(SPAWNED_FLAG, false)) {
             return;
-        }
         }
         BlockPos spawn = findSpawnPos(destination);
         if (spawn == null) {

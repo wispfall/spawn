@@ -41,7 +41,7 @@ public final class SpawnHandler {
     private static final String SPAWNED_FLAG = "wfutobang_spawn_spawned_in_negative";
 
     /** 出生点搜索范围：以 (0,0) 为中心螺旋搜索的最大区块半径。 */
-    private static final int MAX_RADIUS_CHUNKS = 8;
+    private static final int MAX_RADIUS_CHUNKS = 2;
     private static final String PENDING_FLAG = "wfutobang_spawn_pending";
     private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
 
@@ -132,5 +132,41 @@ public final class SpawnHandler {
         return ground.isSolidRender()
                 && feet.getCollisionShape(level, pos).isEmpty()
                 && head.getCollisionShape(level, pos).isEmpty();
+    }
+
+    /** 死亡重生：有床/重生锚就走原版；没有重生点时回负世界地表，避免被原版逻辑丢回主世界出生点。 */
+    @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.level().isClientSide()) {
+            return;
+        }
+        MinecraftServer server = player.level().getServer();
+        if (server == null) {
+            return;
+        }
+        ServerLevel destination = server.getLevel(NEGATIVE_LEVEL);
+        if (destination == null) {
+            return;
+        }
+        var data = player.getPersistentData();
+        // 只对曾以负世界为初始出生点的玩家生效
+        if (!data.getBooleanOr(SPAWNED_FLAG, false)) {
+            return;
+        }
+        // 有有效重生点（床/锚）时不干预，交给原版
+        if (player.getRespawnPosition() != null && !player.getRespawnPosition().equals(destination.dimension())
+                || player.isRespawnForced()) {
+            return;
+        }
+        BlockPos spawn = findSpawnPos(destination);
+        if (spawn == null) {
+            LOGGER.warn("[wfutobang-spawn] 重生未找到安全落点，交给原版逻辑");
+            return;
+        }
+        data.putBoolean(SPAWNED_FLAG, true);
+        player.teleportTo(destination,
+                spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
+                Set.of(), player.getYRot(), player.getXRot(), true);
+        LOGGER.info("[wfutobang-spawn] 玩家 {} 重生回负世界 {}", player.getName().getString(), spawn);
     }
 }

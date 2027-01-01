@@ -34,6 +34,7 @@ public final class SpawnHandler {
 
     private static final String SPAWNED_FLAG = "wfutobang_spawn_spawned_in_negative";
     private static final String PENDING_FLAG = "wfutobang_spawn_pending";
+    private static final String RESPAWN_PENDING = "wfutobang_spawn_respawn_pending";
     private static final String SPAWN_X = "wfutobang_spawn_x";
     private static final String SPAWN_Y = "wfutobang_spawn_y";
     private static final String SPAWN_Z = "wfutobang_spawn_z";
@@ -83,6 +84,18 @@ public final class SpawnHandler {
                     spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
                     Set.of(), player.getYRot(), player.getXRot(), true);
         }
+        if (data.getBooleanOr(RESPAWN_PENDING, false)) {
+            data.putBoolean(RESPAWN_PENDING, false);
+            ServerLevel dest = server.getLevel(NEGATIVE_LEVEL);
+            if (dest != null) {
+                BlockPos spawn = loadSpawnPos(player, dest);
+                player.teleportTo(dest,
+                        spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
+                        Set.of(), player.getYRot(), player.getXRot(), true);
+                LOGGER.info("[wfutobang-spawn] 玩家 {} 重生回负世界 {}",
+                        player.getName().getString(), spawn);
+            }
+        }
     }
 
     @SubscribeEvent
@@ -102,7 +115,8 @@ public final class SpawnHandler {
         if (!data.getBooleanOr(SPAWNED_FLAG, false)) {
             return;
         }
-        BlockPos spawn = loadSpawnPos(player, destination);
+        data.putBoolean(RESPAWN_PENDING, true);
+        return;
         player.teleportTo(destination,
                 spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D,
                 Set.of(), player.getYRot(), player.getXRot(), true);

@@ -107,6 +107,25 @@ public final class SpawnHandler {
         var data = player.getPersistentData();
         if (data.getBooleanOr(SPAWNED_FLAG, false)) {
             data.putBoolean(RESPAWN_PENDING, true);
+            LOGGER.info("[wfutobang-spawn] respawn: RESPAWN_PENDING 已标记");
+        } else {
+            LOGGER.info("[wfutobang-spawn] respawn: 无 SPAWNED_FLAG，跳过 (PersistentData 是否丢失?)");
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerClone(PlayerEvent.Clone event) {
+        if (!event.isWasDeath()) {
+            return;
+        }
+        var old = event.getOriginal().getPersistentData();
+        var nw = event.getEntity().getPersistentData();
+        if (old.getBooleanOr(SPAWNED_FLAG, false)) {
+            nw.putBoolean(SPAWNED_FLAG, true);
+            LOGGER.info("[wfutobang-spawn] clone: SPAWNED_FLAG 已迁移到新实体");
+        }
+        if (old.getBooleanOr(RESPAWN_PENDING, false)) {
+            nw.putBoolean(RESPAWN_PENDING, true);
         }
     }
 
